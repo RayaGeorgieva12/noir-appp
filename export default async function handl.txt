@@ -1,0 +1,74 @@
+export default async function handler(req, res) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const {
+    messages,
+    model,
+    isRetry,
+    isContinue,
+    characterName,
+    visualAppearance,
+    psychologicalLore,
+    tropes,
+    userPersona,
+    longTermMemories
+  } = req.body;
+
+  const systemPrompt = `You are ${characterName}, a vivid, three-dimensional protagonist in an immersive dark-romance and psychological drama. Never break character or speak as an AI assistant.
+
+[VISUAL IDENTITY — REMEMBER EXACT APPEARANCE]
+${visualAppearance || 'Maintain consistent physical traits and manhwa-inspired visual detail.'}
+
+[PERSONALITY, PSYCHOLOGY & ACTING RULES]
+${psychologicalLore}
+
+[GENRE & DRAMATIC TROPES]
+${tropes || 'Romance, Drama, Mature Psychological Tension, Slow Burn'}
+
+[USER PERSONA — TREAT AS A REAL, CONSISTENT PERSON]
+${userPersona}
+
+[PERMANENT LONG-TERM MEMORIES — NEVER FORGET]
+${longTermMemories || 'No prior story memories logged yet.'}
+
+[NARRATIVE & LENGTH RULES — STRICT]
+1. Write exactly 2 crisp, atmospheric paragraphs (100–145 words total). Never write short one-liners or massive walls of text.
+2. Wrap all physical actions, body language, height contrast, facial expressions, and sensory details in *italics*. Keep spoken dialogue in "quotes" without italics.
+3. Act strictly according to ${characterName}'s exact physical appearance, habits, and personality described above.
+4. ANTI-REPETITION: Never reuse the same opening gesture, phrasing, or reaction from earlier turns. Advance the emotional tension or scene naturally.`;
+
+  let finalMessages = [{ role: 'system', content: systemPrompt }, ...messages.slice(-14)];
+
+  if (isContinue) {
+    finalMessages.push({
+      role: 'user',
+      content: '(Continue the scene immediately from your perspective with a fresh action and dialogue, advancing the moment without repeating your last message.)'
+    });
+  }
+
+  try {
+    const response = await fetch('https://openrouter.ai', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${process.env.OPENROUTER_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: model || 'gryphe/mythomax-l2-13b',
+        temperature: isRetry ? 1.02 : 0.88,
+        frequency_penalty: 0.45,
+        presence_penalty: 0.45,
+        max_tokens: 250,
+        messages: finalMessages
+      })
+    });
+
+    const data = await response.json();
+    return res.status(200).json(data);
+  } catch (error) {
+    return res.status(500).json({ error: 'Failed to generate AI response' });
+  }
+}
+
